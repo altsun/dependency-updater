@@ -10,6 +10,30 @@ assert.equal(compare('1.0.0', '1.0.0-rc.1'), 1);
 assert.equal(compare('1.0.0-alpha.1', '1.0.0-alpha.2'), -1);
 assert.equal(compare('1.0', '1.0.0'), null);
 
+// SemVer 2.0.0 precedence examples: https://semver.org/#spec-item-11
+const prereleaseOrder = [
+  '1.0.0-alpha',
+  '1.0.0-alpha.1',
+  '1.0.0-alpha.beta',
+  '1.0.0-beta',
+  '1.0.0-beta.2',
+  '1.0.0-beta.11',
+  '1.0.0-rc.1',
+  '1.0.0',
+];
+for (let i = 0; i < prereleaseOrder.length - 1; i++) {
+  assert.equal(compare(prereleaseOrder[i], prereleaseOrder[i + 1]), -1);
+  assert.equal(compare(prereleaseOrder[i + 1], prereleaseOrder[i]), 1);
+}
+assert.equal(compare('1.0.0+build.2', '1.0.0+build.1'), 0);
+assert.equal(compare('1.0.0+build.1', '1.0.0+build.2'), 0);
+assert.equal(compare('not-semver', '1.0.0'), null);
+
+const compareLexically = (a, b) => a < b ? -1 : a > b ? 1 : 0;
+const compareWithBuildMetadata = (a, b) => compare(a, b) || a.localeCompare(b);
+assert.throws(() => assert.equal(compareLexically('1.0.0-beta.2', '1.0.0-beta.11'), -1));
+assert.throws(() => assert.equal(compareWithBuildMetadata('1.0.0+build.1', '1.0.0+build.2'), 0));
+
 assert.equal(bumpType('1.2.3', '1.2.9'), 'patch');
 assert.equal(bumpType('1.2.3', '1.5.0'), 'minor');
 assert.equal(bumpType('1.2.3', '2.0.0'), 'major');
