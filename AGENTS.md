@@ -4,7 +4,7 @@ This repository follows the shared rules from altsun/agent-ops. Read the
 local snapshots and their immutable canonical sources before working:
 
 - [git policy](.agents/rules/shared/git.md) — [canonical source](https://github.com/altsun/agent-ops/blob/3ed63a542d6690522f759a8c5f4a240a244da6f9/catalog/rules/core/git.md)
-- [verification policy](.agents/rules/shared/verification.md) — [canonical source](https://github.com/altsun/agent-ops/blob/3ed63a542d6690522f759a8c5f4a240a244da6f9/catalog/rules/core/verification.md)
+- [verification policy](.agents/rules/shared/verification.md) — [canonical source](https://github.com/altsun/agent-ops/blob/3ed815ae3d55aa405935b203e47987bc19ad6eda/catalog/rules/core/verification.md)
 - [coderabbit policy](.agents/rules/shared/coderabbit.md) — [canonical source](https://github.com/altsun/agent-ops/blob/3ed63a542d6690522f759a8c5f4a240a244da6f9/catalog/rules/core/coderabbit.md)
 
 The snapshots are verbatim copies; their original repository-relative links
