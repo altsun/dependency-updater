@@ -73,3 +73,11 @@ GitHub đã có [Dependabot](https://docs.github.com/code-security/dependabot) m
 [Renovate](https://docs.renovatebot.com/), chạy server-side, có regenerate lockfile và theo dõi
 security advisory. Tool này hữu ích khi bạn muốn **chủ động quét một lượt toàn bộ tài khoản và
 chọn tay từng gói**, thay vì cấu hình `dependabot.yml` trong từng repo.
+
+## Người đóng góp
+
+[![Ảnh đại diện người đóng góp](https://contrib.rocks/image?repo=altsun/dependency-updater)](https://github.com/altsun/dependency-updater/graphs/contributors)
+
+Cảm ơn các thành viên cộng đồng có pull request đã được hợp nhất:
+
+- [@anushkasingh-commits](https://github.com/anushkasingh-commits) - kiểm thử thứ tự ưu tiên phiên bản SemVer prerelease ([#5](https://github.com/altsun/dependency-updater/pull/5)).
