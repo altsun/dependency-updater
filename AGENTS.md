@@ -4,7 +4,7 @@ This repository follows the shared rules from altsun/agent-ops. Read the
 local snapshots and their immutable canonical sources before working:
 
 - [git policy](.agents/rules/shared/git.md) — [canonical source](https://github.com/altsun/agent-ops/blob/3ed63a542d6690522f759a8c5f4a240a244da6f9/catalog/rules/core/git.md)
-- [verification policy](.agents/rules/shared/verification.md) — [canonical source](https://github.com/altsun/agent-ops/blob/c8e697af74d986270fa21459c13625dc611b605c/catalog/rules/core/verification.md)
+- [verification policy](.agents/rules/shared/verification.md) — [canonical source](https://github.com/altsun/agent-ops/blob/16f31278cfba635fb4770d369ee252f9edb7d95c/catalog/rules/core/verification.md)
 - [coderabbit policy](.agents/rules/shared/coderabbit.md) — [canonical source](https://github.com/altsun/agent-ops/blob/3ed63a542d6690522f759a8c5f4a240a244da6f9/catalog/rules/core/coderabbit.md)
 
 The snapshots are verbatim copies; their original repository-relative links
@@ -12,6 +12,17 @@ refer to the canonical Agent Ops tree, not this consumer. Re-check the current
 shared rules before making changes. Do not silently adopt a changed revision:
 review drift, preserve historical receipts, and use an authorized onboarding
 or synchronization PR.
+
+## Reviewer designations
+
+Generated from `catalog/agents.yaml`; edit that source, not this section.
+Use the creating agent's stable `agent:<slug>` attribution as the key.
+
+- Default for agents without an entry: `gpt-6.2-astra`.
+- `deepseek` (DeepSeek): reviewer model `deepseek-flash`.
+- `mana` (Mana): reviewer model `gpt-6.2-astra`.
+
+Source: [Agent Ops reviewer registry](https://github.com/altsun/agent-ops/blob/16f31278cfba635fb4770d369ee252f9edb7d95c/catalog/agents.yaml).
 
 - Preserve unrelated changes and provenance; use normal signed commits and
   PRs, not direct main code pushes, force-pushes, or hook bypasses.
