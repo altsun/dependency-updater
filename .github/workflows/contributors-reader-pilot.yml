@@ -32,7 +32,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: altsun/agent-ops
-          ref: e78d4afa5bad00c66084618d3064b1e4378ebb45
+          ref: 445ba5f6391b2b68cd7139c2cbb2a332efea9c02
           path: pilot-source
           persist-credentials: false
           fetch-depth: 1
@@ -41,7 +41,7 @@ jobs:
         run: |
           set -euo pipefail
           test -z "${RUNNER_DEBUG:-}${ACTIONS_STEP_DEBUG:-}${ACTIONS_RUNNER_DEBUG:-}"
-          test "$(git -C pilot-source rev-parse HEAD)" = "e78d4afa5bad00c66084618d3064b1e4378ebb45"
+          test "$(git -C pilot-source rev-parse HEAD)" = "445ba5f6391b2b68cd7139c2cbb2a332efea9c02"
           test "$(git -C pilot-source status --porcelain)" = ""
       - name: Observe only (no raw response, artifact or write)
         shell: bash
@@ -52,7 +52,7 @@ jobs:
           set -euo pipefail
           set +x
           test -z "${RUNNER_DEBUG:-}${ACTIONS_STEP_DEBUG:-}${ACTIONS_RUNNER_DEBUG:-}"
-          test "$(git -C pilot-source rev-parse HEAD)" = "e78d4afa5bad00c66084618d3064b1e4378ebb45"
+          test "$(git -C pilot-source rev-parse HEAD)" = "445ba5f6391b2b68cd7139c2cbb2a332efea9c02"
           test "$(git -C pilot-source status --porcelain)" = ""
           printf '%s' "$PILOT_READ_TOKEN" | env -i \
             GITHUB_ACTIONS="$GITHUB_ACTIONS" RUNNER_ENVIRONMENT="$RUNNER_ENVIRONMENT" \
@@ -64,5 +64,5 @@ jobs:
             GITHUB_RUN_ATTEMPT="$GITHUB_RUN_ATTEMPT" GITHUB_SERVER_URL="$GITHUB_SERVER_URL" \
             GITHUB_API_URL="$GITHUB_API_URL" GITHUB_SHA="$GITHUB_SHA" GITHUB_WORKFLOW_SHA="$GITHUB_WORKFLOW_SHA" \
             GITHUB_RUN_ID="$GITHUB_RUN_ID" PILOT_CONFIRM="$PILOT_CONFIRM" \
-            PILOT_CENTRAL_SHA="e78d4afa5bad00c66084618d3064b1e4378ebb45" \
+            PILOT_CENTRAL_SHA="445ba5f6391b2b68cd7139c2cbb2a332efea9c02" \
             /usr/bin/python3 -I -B pilot-source/scripts/run-contributors-reader-pilot.py --manual

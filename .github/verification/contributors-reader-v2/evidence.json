@@ -1,0 +1,50 @@
+{
+  "actual_credentials": false,
+  "actual_provider_calls": 0,
+  "base": "7bcd27956a57bc6dc9f66526c7f3a78ad992d48f",
+  "central": "445ba5f6391b2b68cd7139c2cbb2a332efea9c02",
+  "central_tree": "ec2ae74c03715b51cae2d395ec5f200f980d803e",
+  "enrollment": {
+    "FN": 0,
+    "FP": 0,
+    "candidate_mutants_detected": 4,
+    "marker_negatives": 6,
+    "worlds": 64
+  },
+  "enrollment_tree": "bfb02a18d4ce269681babd9d14dc6efef0fb47d8",
+  "hosted": "NOT_RUN",
+  "mock_worker": {
+    "NO_CHANGE": 2,
+    "PROPOSAL_ONLY": 2,
+    "original_HOLD": 2,
+    "preload_negatives": 3
+  },
+  "native_windows": {
+    "node_smoke": 0,
+    "normal": 0,
+    "optimized": 0,
+    "pages_policy": 0
+  },
+  "previous_hosted_failure_stage": "UNKNOWN",
+  "readme_blob": "cd20aa656fe0ad4032855145d73f1baa5bed0547",
+  "risk": "L3",
+  "same_result_objects": true,
+  "schema": "contributors-reader-v2-consumer-evidence-v1",
+  "ubuntu_wsl": {
+    "normal": 0,
+    "optimized": 0
+  },
+  "v2_installed_remotely": false,
+  "workflow": {
+    "FN": 0,
+    "FP": 0,
+    "additional_stale_pin_negatives": 2,
+    "admitted": 1,
+    "byte_negatives": 3,
+    "prior_blobs_unchanged": 30,
+    "scope_negatives": 4,
+    "workflow_mutants_killed": 25,
+    "worlds": 512
+  },
+  "workflow_blob": "76359581c8e52a57b2cb89cfb6e23d004327c769"
+}
