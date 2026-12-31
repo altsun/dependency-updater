@@ -145,3 +145,41 @@ No change to count-only receipt, redaction, exact event/tool pin, no-authority
 boundary, or unknown actual hosted scanner evidence. Actual scanner,
 network isolation and archive acquisition NOT RUN; synthetic Git/process
 fixtures only. No CI, remote mutation, production or deploy.
+
+
+## Diagnostic-only follow-up (L3)
+
+Merged baseline a8752dc033c4cd54b8c7111b6c3b2194af2b6b09, hosted report
+52955257056/job163954552914: PREVIEW_ONLY 26 files / 162233 bytes / 20
+excluded; final HOLD, 26 scoped, 0 measured, 0 observed findings. The
+pinned archive reached final status, but every receipt was rejected.
+Cause UNKNOWN; no clean-security claim or retry. Read-only inspection of
+upstream Gitleaks v8.30.1 cmd/root.go, cmd/directory.go and report/template.go
+confirms scan byte and findings summary messages, stderr console output,
+and template-report writer. Actual namespace, invocation, exact console
+format and scanner results remain unverified. No grammar relaxation.
+
+Private scratch marker records only fixed entered/passed stages (written
+before and after the unchanged namespace/loopback guard). Empty marker
+means namespace/guard entry not observed, not proof of a particular OS
+refusal; entered-only means guard completion not observed. Exit 126/127
+with passed marker indicates executable launch/exit category, not a precise
+underlying error. Existing rc/count/log/byte equality remains required.
+Report only bounded per-reason aggregate counts, never paths, marker file
+contents, scanner stdout/stderr, secrets, match text or raw exceptions.
+Fixed enum separates preflight, namespace_launch, network_guard,
+marker_invalid, executable_launch, scanner_exit, timeout, output_cap,
+cleanup, process_failure, count_missing/bound/grammar, output_shape,
+log_line_count, log_encoding, byte_grammar/mismatch, result_mismatch,
+receipt_type and complete. An unknown reason becomes process_failure.
+No scope enlargement, scanner acquisition, source staging, permissions,
+workflow, archive or scanner flags changed. Actual scan NOT RUN.
+
+Verification: prior 4096 event worlds and 128 receipt worlds FP/FN 0/0;
+19 literal diagnostic/mock controls FP/FN 0/0 within bounded cases, 4 actual
+diagnostic reason mutants; existing scope/receipt controls retained.
+Windows and WSL normal and optimized pass; WSL inert process-group timeout
+and output-cap controls terminate owned synthetic groups (Windows Linux-only
+cases not applicable). No actual scanner invocation, raw logs or data.
+Future exact owner-approved hosted main run may identify a fixed category;
+not automatic authority to relax admission or scan other sources.
