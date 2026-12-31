@@ -5,6 +5,15 @@ import { isPrerelease, compare } from './semver.js';
 
 const cache = new Map(); // "npm:lodash" -> Promise<string|null>
 
+/**
+ * Metadata URL for an npm package. Percent-encoding the whole name escapes the
+ * slash in scoped names (`@scope/name` -> `%40scope%2Fname`) and every other
+ * URL metacharacter, so the name cannot change the request path.
+ */
+export function npmLatestUrl(name) {
+  return `https://registry.npmjs.org/${encodeURIComponent(name)}/latest`;
+}
+
 async function fetchJson(url) {
   const res = await fetch(url, { headers: { Accept: 'application/json' } });
   if (!res.ok) throw new Error(`${res.status} ${res.statusText} for ${url}`);
@@ -13,7 +22,7 @@ async function fetchJson(url) {
 
 const resolvers = {
   async npm(name) {
-    const data = await fetchJson(`https://registry.npmjs.org/${name.replace('/', '%2f')}/latest`);
+    const data = await fetchJson(npmLatestUrl(name));
     return data.version || null;
   },
 
