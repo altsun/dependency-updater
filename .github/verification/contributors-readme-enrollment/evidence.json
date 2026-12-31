@@ -1,0 +1,33 @@
+{
+  "FN": 0,
+  "FP": 0,
+  "actual_provider_calls": 0,
+  "base": "7bcd27956a57bc6dc9f66526c7f3a78ad992d48f",
+  "base_blob": "e8c5cfb4a854432d8f191b2dcf8c00472aa3e0f2",
+  "candidate_blob": "cd20aa656fe0ad4032855145d73f1baa5bed0547",
+  "candidate_mutants_detected": 4,
+  "central": "e78d4afa5bad00c66084618d3064b1e4378ebb45",
+  "historical_NO_CHANGE": 1,
+  "historical_author_id": 232590514,
+  "historical_public_pr": 5,
+  "hosted": "NOT_RUN",
+  "linux_wsl": {
+    "normal": 0,
+    "optimized": 0
+  },
+  "literal_byte_controls": 1,
+  "live_failure_stage": "UNKNOWN",
+  "marker_negative_controls": 6,
+  "new_PROPOSAL_ONLY": 1,
+  "original_marker_refusal": 1,
+  "risk": "L3",
+  "same_python_results": true,
+  "schema": "contributors-readme-enrollment-evidence-v1",
+  "windows": {
+    "node_smoke": 0,
+    "normal": 0,
+    "optimized": 0,
+    "pages_policy": 0
+  },
+  "worlds": 64
+}
