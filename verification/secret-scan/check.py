@@ -1,0 +1,280 @@
+"""Independent bounded scoped secret receipt oracle, synthetic only."""
+import copy
+import hashlib
+import itertools
+import json
+from pathlib import Path
+import sys
+import textwrap
+
+HERE=Path(__file__).resolve().parent
+sys.path.insert(0,str(HERE))
+import event
+import scan
+A,B,C="a"*40,"b"*40,"c"*40
+WF_SHA="bbc8585492608cfbcbaf9a6b1580ab6a7afbb31115551dfdbff5b155ca8582bc"
+SCAN_SHA="8bdb62af66b46ddad5287901e47dc9448b4e8bd28606a847e05e105d6ddef5a1"
+
+
+def require(ok,label):
+    if not ok:raise AssertionError(label)
+
+def meta():
+    return {"full_name":event.REPO,"id":1385635242,"owner":{"login":"altsun","id":23631165},
+            "default_branch":"main","visibility":"public","private":False,"fork":False,
+            "archived":False,"disabled":False}
+
+def event_world(mode,bits):
+    e={"GITHUB_REPOSITORY":event.REPO,"GITHUB_REPOSITORY_ID":"1385635242",
+       "GITHUB_REPOSITORY_OWNER":"altsun","GITHUB_REPOSITORY_OWNER_ID":"23631165",
+       "GITHUB_EVENT_NAME":"push" if mode=="report" else "pull_request",
+       "GITHUB_REF":"refs/heads/main" if mode=="report" else "refs/pull/7/merge",
+       "GITHUB_SHA":A}
+    p={"repository":meta()}
+    if mode=="report":p.update(ref="refs/heads/main",after=A,before=B,forced=False,deleted=False,created=False)
+    else:p.update(number=7,action="synchronize",pull_request={"head":{"repo":meta(),"sha":A},
+                         "base":{"repo":meta(),"sha":B,"ref":"main"}})
+    if not bits[0]:e["GITHUB_REPOSITORY"]="outside/repo"
+    if not bits[1]:p["repository"]["private"]=0
+    if not bits[2]:p["repository"]["fork"]=True
+    if not bits[3]:p["repository"]["id"]=False
+    if not bits[4]:p["repository"]["visibility"]="private"
+    if not bits[5]:p["repository"]["default_branch"]="other"
+    if not bits[6]:e["GITHUB_EVENT_NAME"]="workflow_dispatch"
+    if not bits[7]:e["GITHUB_REF"]="refs/heads/other"
+    if not bits[8]:
+        if mode=="report":p["forced"]=True
+        else:p["pull_request"]["head"]["repo"]["full_name"]="outside/repo"
+    if not bits[9]:
+        if mode=="report":p["deleted"]=True
+        else:p["pull_request"]["base"]["ref"]="other"
+    if not bits[10]:
+        if mode=="report":p["after"]=C
+        else:p["pull_request"]["head"]["sha"]=C
+    return e,p,A
+
+def event_check(wf):
+    body=textwrap.dedent(wf.decode().split("# BEGIN_PRECHECKOUT\n",1)[1].split("          # END_PRECHECKOUT",1)[0])
+    require(body.strip()==(HERE/"event.py").read_text(encoding="utf-8").strip(),"exact embedded gate")
+    ns={"__name__":"preflight","__file__":str(HERE/"event.py")}
+    exec(compile(body,"preflight","exec"),ns)
+    worlds=admitted=fp=fn=0
+    for mode,bits in itertools.product(("report","fixture"),itertools.product((False,True),repeat=11)):
+        args=event_world(mode,bits)
+        actual=event.admitted(mode,*args)=="PASS";want=bits==(True,)*11
+        require(ns["admitted"](mode,*args)==event.admitted(mode,*args),"precheck parity")
+        worlds+=1;admitted+=actual;fp+=actual and not want;fn+=want and not actual
+    require((worlds,admitted,fp,fn)==(4096,2,0,0),"event oracle")
+    controls=0
+    for flag in ("private","fork","archived","disabled"):
+        for invalid in (True,0,None,"false"):
+            e,p,h=event_world("report",(True,)*11);p["repository"][flag]=invalid
+            require(event.admitted("report",e,p,h)=="repository","typed flag");controls+=1
+        e,p,h=event_world("report",(True,)*11);del p["repository"][flag]
+        require(event.admitted("report",e,p,h)=="repository","missing flag");controls+=1
+    for flag in ("forced","deleted","created"):
+        for invalid in (True,0,None):
+            e,p,h=event_world("report",(True,)*11);p[flag]=invalid
+            require(event.admitted("report",e,p,h)=="transition","transition");controls+=1
+    try:json.loads('{"unused":NaN}',parse_constant=event.reject_constant)
+    except ValueError:controls+=1
+    else:raise AssertionError("non-JSON constant")
+    return worlds,admitted,fp,fn,controls
+
+def path_check():
+    positives=("index.html","js/app.js","css/style.css","test/smoke.mjs",
+               ".github/workflows/pages.yml",".github/verification/contributors-reader-pilot/check.py",
+               ".github/verification/contributors-reader-pilot/central-template.yml.example","verification/issue-attribution/check.py")
+    exclusions=("README.md","AGENTS.md",".nojekyll",".agents/rules/shared/git.md",
+                ".github/verification/contributors-reader-pilot/evidence.json",".github/verification/contributors-reader-pilot/README.md",
+                "verification/issue-attribution/README.md")
+    negatives=("js/../a.js","../index.html","js/.gitleaks.js","js/foo.bin","js/sub/sub.js",
+               ".env","private-data.json","js/a.js/","a\\b.js","js/ñ.js",".git/test.js",
+               "verification/p/evidence.json","docs/private.md","verification/.env.py","verification/.env/local.py",
+               "js/.env.js",".github/workflows/.env.yml","verification/.GIT/config.py",
+               "verification/.cache/data.py","verification/key.pem.py","verification/user-export.py",
+               "verification/new-safe.py","js/new.js","JS/app.js","verification/new/README.md")
+    for path in positives:require(scan.path_kind(path)=="source","source path")
+    for path in exclusions:require(scan.path_kind(path)=="excluded","explicit exclusion")
+    for path in negatives:require(scan.path_kind(path)=="HOLD","unknown path")
+    def row(path,mode="100644",typ="blob",size=12):
+        return f"{mode} {typ} {'b'*40} {size}\t{path}\0".encode()
+    rows,excluded=scan.inventory(row("js/app.js")+row("README.md",size=0))
+    require(rows==[("js/app.js","b"*40,12)] and excluded==1,"scope positive")
+    bad=(row("js/app.js",mode="120000"),row("js/app.js",mode="160000",typ="commit"),
+         row("js/app.js",size=0),row("js/app.js",size=100001),row("js/app.js")+row("js/App.js"),
+         row("js/app.js")+row(".env"),row("README.md"),row("js/app.js")[:-1])
+    for value in bad:
+        try:scan.inventory(value)
+        except ValueError:pass
+        else:raise AssertionError("metadata omission/hazard")
+    return len(positives),len(exclusions),len(negatives)+len(bad)
+
+def disposable_scope_check():
+    import subprocess
+    import tempfile
+    from unittest.mock import patch
+    def run(root,*args):
+        return subprocess.check_output(["git","-C",str(root),*args],stderr=subprocess.DEVNULL,timeout=10)
+    with tempfile.TemporaryDirectory(prefix="synthetic-scope-") as tmp:
+        repo=Path(tmp);run(repo,"init","--template=")
+        empty=repo/"empty-attributes";empty.write_bytes(b"")
+        def commit(path,parent=None):
+            target=repo/path;target.parent.mkdir(parents=True,exist_ok=True)
+            target.write_text("synthetic fixture only\n",encoding="utf-8")
+            run(repo,"-c","core.attributesFile="+str(empty),"add","--",path)
+            tree=run(repo,"write-tree").decode().strip()
+            cmd=["-c","user.name=synthetic","-c","user.email=synthetic@example.invalid",
+                 "-c","commit.gpgsign=false","commit-tree",tree,"-m","synthetic only"]
+            if parent:cmd+=["-p",parent]
+            head=run(repo,*cmd).decode().strip()
+            run(repo,"update-ref","HEAD",head)
+            return head,run(repo,"ls-tree","-rlz",head)
+        positive,raw=commit("js/app.js")
+        original=scan.git
+        calls=[]
+        def tracked(*args):
+            calls.append(args[0])
+            require(args[0]!="show","blob read before scope admission")
+            return original(*args)
+        with patch.object(scan,"ROOT",repo),patch.object(scan,"git",side_effect=tracked):
+            rows,excluded=scan.exact_source(positive)
+            require(len(rows)==1 and rows[0][0]=="js/app.js" and excluded==0,"actual known tree")
+            bad,raw=commit("verification/new-safe.py",positive)
+            try:scan.exact_source(bad)
+            except ValueError:pass
+            else:raise AssertionError("future source scope")
+            require("show" not in calls,"unknown tree read")
+        # Actual tree omission mutant restores extension-based admission.
+        src=(HERE/"scan.py").read_text(encoding="utf-8")
+        old="if path in SOURCE:return"
+        require(src.count(old)==1,"source whitelist mutation")
+        ns={"__name__":"mutant","__file__":str(HERE/"scan.py")}
+        exec(compile(src.replace(old,'if path in SOURCE or path.endswith(".py"):return'),
+                     str(HERE/"scan.py"),"exec"),ns)
+        rows,_=ns["inventory"](raw)
+        require(any(p=="verification/new-safe.py" for p,_,_ in rows),"whitelist omission")
+        # Even hypothetical mistaken enrollment of a sensitive path is HOLD.
+        run(repo,"read-tree",positive)
+        sensitive_head,sensitive_tree=commit("verification/.env.py",bad)
+        with patch.object(scan,"ROOT",repo),patch.object(scan,"git",side_effect=tracked),patch.object(
+                scan,"SOURCE",scan.SOURCE|{"verification/.env.py"}):
+            try:scan.exact_source(sensitive_head)
+            except ValueError:pass
+            else:raise AssertionError("sensitive mistaken enrollment")
+            require("show" not in calls,"sensitive tree read")
+        old="or sensitive(path)"
+        require(src.count(old)==1,"sensitive mutation")
+        ns={"__name__":"mutant","__file__":str(HERE/"scan.py")}
+        exec(compile(src.replace(old,"or False"),str(HERE/"scan.py"),"exec"),ns)
+        ns["SOURCE"]=ns["SOURCE"]|{"verification/.env.py"}
+        rows,_=ns["inventory"](sensitive_tree)
+        require(any(p=="verification/.env.py" for p,_,_ in rows),"sensitive omission")
+    return {"synthetic_git_positive":1,"synthetic_git_hold":2,"scope_source_mutants":2,"source_blob_reads":0}
+
+
+def group_cleanup_check():
+    # Linux only; use inert Python descendants, not scanner or real source.
+    if sys.platform!="linux":
+        return {"owned_group_cases":0,"owned_group_not_run":"Linux-only pipes and process group"}
+    import os
+    import signal
+    import tempfile
+    import time
+    marker_code=("import os,subprocess,sys; "
+                 "p=subprocess.Popen([sys.executable,'-c',sys.argv[2]]); "
+                 "open(sys.argv[1],'w').write(str(p.pid)+' '+str(os.getpgrp()))")
+    states=[]
+    with tempfile.TemporaryDirectory(prefix="synthetic-group-") as tmp:
+        root=Path(tmp)
+        for index,child in enumerate(("import time;time.sleep(30)",
+                                      "import sys,time;time.sleep(.2);sys.stdout.write('x'*9000);sys.stdout.flush();time.sleep(30)")):
+            marker=root/str(index)
+            env={"PATH":"/usr/bin:/bin","HOME":tmp,"LANG":"C","LC_ALL":"C"}
+            try:
+                scan.bounded_process([sys.executable,"-c",marker_code,str(marker),child],env,root,seconds=1.5)
+            except ValueError:pass
+            else:raise AssertionError("descendant pipe not terminated")
+            require(marker.is_file(),"actual child marker")
+            pid,group=map(int,marker.read_text().split())
+            deadline=time.monotonic()+2
+            state="unknown"
+            while time.monotonic()<deadline:
+                try:fields=Path(f"/proc/{pid}/stat").read_text().split(") ",1)[1].split()
+                except (FileNotFoundError,ProcessLookupError):state="gone";break
+                if fields[0]=="Z":state="terminated-zombie";break
+                if int(fields[2])!=group:state="gone";break
+                time.sleep(.03)
+            if state=="unknown":
+                # If the witness fails, terminate only our verified inert child.
+                try:
+                    fields=Path(f"/proc/{pid}/stat").read_text().split(") ",1)[1].split()
+                    cmd=Path(f"/proc/{pid}/cmdline").read_bytes()
+                    if int(fields[2])==group and child.encode() in cmd:os.kill(pid,signal.SIGKILL)
+                except (FileNotFoundError,ProcessLookupError):pass
+                raise AssertionError("owned synthetic descendant still live")
+            states.append(state)
+    return {"owned_group_cases":len(states),"owned_group_terminated":len(states),
+            "owned_group_reaping_not_claimed":True}
+
+
+def receipt_world(found,bits):
+    count=2 if found else 0
+    rc=23 if found else 0
+    stdout=b"";expected=12
+    log=f"12:34PM INF scanned ~12 bytes (12 bytes) in 2ms\n12:34PM "+("WRN leaks found: 2" if found else "INF no leaks found")+"\n"
+    raw=(str(count)+"\n").encode()
+    if not bits[0]:rc=1
+    if not bits[1]:log=log.replace("~12 bytes","~11 bytes")
+    if not bits[2]:log+="12:34PM WRN partial scan completed\n"
+    if not bits[3]:raw=b"1\n" if found else b"2\n"
+    if not bits[4]:stdout=b"unexpected"
+    if not bits[5]:log=log.replace("leaks found","unexpected")
+    return rc,expected,stdout,log.encode(),raw
+
+def receipt_check():
+    worlds=admitted=fp=fn=0
+    for found,bits in itertools.product((False,True),itertools.product((False,True),repeat=6)):
+        status,count=scan.classify(*receipt_world(found,bits));actual=status!="HOLD";want=bits==(True,)*6
+        worlds+=1;admitted+=actual;fp+=actual and not want;fn+=want and not actual
+        if actual:require((status,count)==(("FINDINGS",2) if found else ("NO_MATCHES",0)),"status")
+    require((worlds,admitted,fp,fn)==(128,2,0,0),"receipt oracle")
+    src=(HERE/"scan.py").read_text(encoding="utf-8")
+    cases=[
+        ("int(measured.group(1))!=expected","False",False,1),
+        ("if stdout or len(stderr)>MAX_LOG","if len(stderr)>MAX_LOG",False,4),
+        ("int(found.group(1))==n","True",True,3),
+        ("rc==0 and n==0","n==0",False,0),
+    ]
+    for old,new,found,axis in cases:
+        require(src.count(old)==1,"mutation")
+        bits=[True]*6;bits[axis]=False;args=receipt_world(found,bits)
+        require(scan.classify(*args)[0]=="HOLD","counterexample")
+        ns={"__name__":"mutant","__file__":str(HERE/"scan.py")}
+        exec(compile(src.replace(old,new),str(HERE/"scan.py"),"exec"),ns)
+        require(ns["classify"](*args)[0]!="HOLD","source mutant")
+    for rows,want in [
+        ([("NO_MATCHES",0),("NO_MATCHES",0)],"SCOPED_NO_MATCHES"),
+        ([("FINDINGS",2),("NO_MATCHES",0)],"FINDINGS"),
+        ([("FINDINGS",2),("HOLD",0)],"HOLD"),
+        ([("NO_MATCHES",0)],"HOLD"),
+    ]:
+        status,measured,findings=scan.scoped_summary(2,1,rows)
+        require(status==want,"aggregate omission")
+        if rows[0][0]=="FINDINGS":require(findings==2,"observed findings retained")
+    return worlds,admitted,fp,fn,len(cases)
+
+def main():
+    wf=(scan.ROOT/".github/workflows/secret-scan.yml").read_bytes().replace(b"\r\n",b"\n")
+    source=(HERE/"scan.py").read_bytes().replace(b"\r\n",b"\n")
+    require(hashlib.sha256(wf).hexdigest()==WF_SHA and hashlib.sha256(source).hexdigest()==SCAN_SHA,"exact wiring")
+    wires=[wf.replace(b"contents: read",b"contents: write"),wf.replace(b"fetch-depth: 1",b"fetch-depth: 0"),wf+b"  workflow_dispatch:\n"]
+    require(all(hashlib.sha256(x).hexdigest()!=WF_SHA for x in wires),"workflow mutation")
+    controls=[source.replace(b'"--net",',b'"--mount",'),source.replace(b'"--redact=100"',b'"--redact=0"'),
+              source.replace(b'b"{{len .}}',b'b"{{.}}'),source.replace(b'--ignore-gitleaks-allow',b'--verbose')]
+    require(all(hashlib.sha256(x).hexdigest()!=SCAN_SHA for x in controls),"scanner wiring mutation")
+    print(json.dumps({"event":event_check(wf),"path":path_check(),"receipt":receipt_check(),
+                      **disposable_scope_check(),**group_cleanup_check(),
+                      "wire_negatives":len(wires)+len(controls),"aggregation_controls":4,
+                      "scanner_invocations":0,"scope":"synthetic only"},sort_keys=True))
+if __name__=="__main__":main()
