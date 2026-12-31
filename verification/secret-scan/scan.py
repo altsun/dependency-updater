@@ -122,24 +122,50 @@ def inventory(raw):
     require(0<len(rows)<=MAX_FILES and sum(r[2] for r in rows)<=MAX_TOTAL)
     return rows,excluded
 
-def classify(rc,expected,stdout,stderr,count):
-    # No path, match, secret or arbitrary scanner text is emitted.
+def classify_diagnostic(rc,expected,stdout,stderr,count):
+    # Fixed reasons only; classification is no weaker than the prior contract.
     if type(rc) is not int or type(expected) is not int or not 0<expected<=MAX_FILE:
-        return "HOLD",0
-    if stdout or len(stderr)>MAX_LOG or len(count)>16:return "HOLD",0
+        return "HOLD",0,"receipt_type"
+    if not all(type(v) is bytes for v in (stdout,stderr,count)):
+        return "HOLD",0,"receipt_type"
+    if stdout or len(stderr)>MAX_LOG or len(count)>16:return "HOLD",0,"output_shape"
+    if rc not in (0,23):return "HOLD",0,"scanner_exit"
     try:
         lines=stderr.decode("utf-8").splitlines()
-        if len(lines)!=2:return "HOLD",0
+        if len(lines)!=2:return "HOLD",0,"log_line_count"
         measured=SCANNED.fullmatch(lines[0])
-        if not measured or int(measured.group(1))!=expected:return "HOLD",0
-        if re.fullmatch(rb"(?:0|[1-9][0-9]{0,5})\n",count) is None:return "HOLD",0
+        if not measured:return "HOLD",0,"byte_grammar"
+        if int(measured.group(1))!=expected:return "HOLD",0,"byte_mismatch"
+        if re.fullmatch(rb"(?:0|[1-9][0-9]{0,5})\n",count) is None:return "HOLD",0,"count_grammar"
         n=int(count)
-        if n>MAX_FINDINGS:return "HOLD",0
-        if rc==0 and n==0 and CLEAN.fullmatch(lines[1]):return "NO_MATCHES",0
+        if n>MAX_FINDINGS:return "HOLD",0,"count_bound"
+        if rc==0 and n==0 and CLEAN.fullmatch(lines[1]):return "NO_MATCHES",0,"complete"
         found=FOUND.fullmatch(lines[1])
-        if rc==23 and 0<n<=MAX_FINDINGS and found and int(found.group(1))==n:return "FINDINGS",n
-    except (UnicodeError,ValueError):pass
-    return "HOLD",0
+        if rc==23 and 0<n<=MAX_FINDINGS and found and int(found.group(1))==n:return "FINDINGS",n,"complete"
+    except (UnicodeError,ValueError):return "HOLD",0,"log_encoding"
+    return "HOLD",0,"result_mismatch"
+
+
+def classify(rc,expected,stdout,stderr,count):
+    return classify_diagnostic(rc,expected,stdout,stderr,count)[:2]
+
+
+class ScanFailure(ValueError):
+    def __init__(self,reason):
+        self.reason=reason
+        super().__init__("bounded scan diagnostic")
+
+
+def diagnostic_summary(outcomes):
+    allowed={"complete","receipt_type","output_shape","scanner_exit","log_line_count","byte_grammar",
+             "byte_mismatch","count_grammar","count_bound","log_encoding","result_mismatch",
+             "namespace_launch","network_guard","marker_invalid","executable_launch","count_missing",
+             "count_bound","timeout","output_cap","cleanup","process_failure","preflight"}
+    counts={}
+    for row in outcomes:
+        reason=row[2] if len(row)==3 and row[2] in allowed else "process_failure"
+        counts[reason]=counts.get(reason,0)+1
+    return counts
 
 def scoped_summary(total,excluded,rows):
     good=[r for r in rows if r[0] in ("NO_MATCHES","FINDINGS")]
@@ -195,14 +221,15 @@ def bounded_process(args,env,cwd,seconds=8):
         deadline=time.monotonic()+seconds
         while sel.get_map():
             remaining=deadline-time.monotonic()
-            require(remaining>0)
+            if remaining<=0:raise ScanFailure("timeout")
             for key,_ in sel.select(remaining):
                 data=os.read(key.fileobj.fileno(),4096)
                 if not data:sel.unregister(key.fileobj)
                 else:
                     parts[key.fileobj].extend(data)
-                    require(len(parts[key.fileobj])<=MAX_LOG)
-        rc=p.wait(timeout=max(.1,deadline-time.monotonic()))
+                    if len(parts[key.fileobj])>MAX_LOG:raise ScanFailure("output_cap")
+        try:rc=p.wait(timeout=max(.1,deadline-time.monotonic()))
+        except subprocess.TimeoutExpired:raise ScanFailure("timeout") from None
         completed=True
         return rc,bytes(parts[p.stdout]),bytes(parts[p.stderr])
     finally:
@@ -211,27 +238,47 @@ def bounded_process(args,env,cwd,seconds=8):
             # group: the leader may exit while a descendant retains a pipe.
             try:os.killpg(p.pid,signal.SIGKILL)
             except ProcessLookupError:pass
-            p.wait(timeout=2)
+            try:p.wait(timeout=2)
+            except (OSError,subprocess.SubprocessError):raise ScanFailure("cleanup") from None
         sel.close()
         p.stdout.close();p.stderr.close()
 
+def receipt_outcome(rc,size,stdout,stderr,count,marker):
+    if marker==b"entered\n":return "HOLD",0,"network_guard"
+    if marker==b"":return "HOLD",0,"namespace_launch"
+    if marker!=b"entered\npassed\n":return "HOLD",0,"marker_invalid"
+    if rc in (126,127):return "HOLD",0,"executable_launch"
+    if rc not in (0,23):return "HOLD",0,"scanner_exit"
+    if count is None:return "HOLD",0,"count_missing"
+    return classify_diagnostic(rc,size,stdout,stderr,count)
+
+
 def scan_one(path,size,binary,scratch,template,empty):
-    count=scratch/"count.txt"
-    if count.exists():count.unlink()
-    env={"PATH":"/usr/bin:/bin","HOME":str(empty),"TMPDIR":str(scratch),
-         "LANG":"C","LC_ALL":"C","HOST_NET_NS":os.readlink("/proc/self/ns/net")}
-    guard='test "$(readlink /proc/self/ns/net)" != "$HOST_NET_NS" && test "$(awk -F: \'NR>2{gsub(/[[:space:]]/,"",$1); print $1}\' /proc/net/dev)" = lo && exec "$@"'
+    count=scratch/"count.txt";marker=scratch/"probe.txt"
+    try:
+        for target in (count,marker):
+            if target.exists() or target.is_symlink():target.unlink()
+        env={"PATH":"/usr/bin:/bin","HOME":str(empty),"TMPDIR":str(scratch),
+             "LANG":"C","LC_ALL":"C","HOST_NET_NS":os.readlink("/proc/self/ns/net")}
+    except OSError:return "HOLD",0,"preflight"
+    guard='printf "entered\\n" > "$1" && test "$(readlink /proc/self/ns/net)" != "$HOST_NET_NS" && test "$(awk -F: \'NR>2{gsub(/[[:space:]]/,"",$1); print $1}\' /proc/net/dev)" = lo && printf "passed\\n" >> "$1" && shift && exec "$@"'
     args=["unshare","--user","--map-root-user","--net","--fork","--kill-child=SIGKILL",
-          "/bin/sh","-c",guard,"net-guard",str(binary),"dir",str(path),
+          "/bin/sh","-c",guard,"net-guard",str(marker),str(binary),"dir",str(path),
           "--exit-code","23","--redact=100","--no-banner","--no-color","--log-level","info",
           "--ignore-gitleaks-allow","--gitleaks-ignore-path",str(empty),"--max-decode-depth","0",
           "--max-archive-depth","0","--report-format","template","--report-template",str(template),
           "--report-path",str(count)]
     try:
         rc,stdout,stderr=bounded_process(args,env,empty)
-        if not count.is_file() or count.is_symlink() or count.stat().st_size>16:return "HOLD",0
-        return classify(rc,size,stdout,stderr,count.read_bytes())
-    except (OSError,ValueError,subprocess.SubprocessError):return "HOLD",0
+        if marker.is_symlink() or (marker.exists() and (not marker.is_file() or marker.stat().st_size>16)):
+            return "HOLD",0,"marker_invalid"
+        observed=marker.read_bytes() if marker.is_file() else b""
+        if count.is_symlink() or (count.exists() and (not count.is_file() or count.stat().st_size>16)):
+            return "HOLD",0,"count_bound"
+        raw=count.read_bytes() if count.is_file() else None
+        return receipt_outcome(rc,size,stdout,stderr,raw,observed)
+    except ScanFailure as exc:return "HOLD",0,exc.reason
+    except (OSError,ValueError,subprocess.SubprocessError):return "HOLD",0,"process_failure"
 
 def main():
     try:
@@ -256,7 +303,7 @@ def main():
             status,measured,findings=scoped_summary(len(rows),excluded,outcomes)
             print(json.dumps({"status":status,"commit":head,"scoped_files":len(rows),
                               "measured_files":measured,"excluded":excluded,"findings":findings,
-                              "archive_sha256":ARCHIVE_SHA}))
+                              "archive_sha256":ARCHIVE_SHA,"diagnostics":diagnostic_summary(outcomes)}))
             return 0 if status=="SCOPED_NO_MATCHES" else 2
     except (OSError,ValueError,KeyError,UnicodeError,subprocess.SubprocessError,tarfile.TarError):
         print("HOLD (source, scanner or coverage evidence unavailable)")

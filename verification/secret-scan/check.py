@@ -13,7 +13,7 @@ import event
 import scan
 A,B,C="a"*40,"b"*40,"c"*40
 WF_SHA="bbc8585492608cfbcbaf9a6b1580ab6a7afbb31115551dfdbff5b155ca8582bc"
-SCAN_SHA="8bdb62af66b46ddad5287901e47dc9448b4e8bd28606a847e05e105d6ddef5a1"
+SCAN_SHA="be2cc0141cc4951e94c0164a30f23bbad23727448a22e94ca126e4a46977dcfb"
 
 
 def require(ok,label):
@@ -249,6 +249,7 @@ def receipt_check():
     for old,new,found,axis in cases:
         require(src.count(old)==1,"mutation")
         bits=[True]*6;bits[axis]=False;args=receipt_world(found,bits)
+        if old=="rc==0 and n==0":args=(23,*args[1:])
         require(scan.classify(*args)[0]=="HOLD","counterexample")
         ns={"__name__":"mutant","__file__":str(HERE/"scan.py")}
         exec(compile(src.replace(old,new),str(HERE/"scan.py"),"exec"),ns)
@@ -264,6 +265,60 @@ def receipt_check():
         if rows[0][0]=="FINDINGS":require(findings==2,"observed findings retained")
     return worlds,admitted,fp,fn,len(cases)
 
+def diagnostics_check():
+    import tempfile
+    from unittest.mock import patch
+    good=b"12:34PM INF scanned ~12 bytes (12 bytes) in 2ms\n12:34PM INF no leaks found\n"
+    marker=b"entered\npassed\n"
+    cases=[
+        (0,b"",good,b"0\n",marker,"complete"),
+        (1,b"",b"dummy",None,b"","namespace_launch"),
+        (1,b"",b"dummy",None,b"entered\n","network_guard"),
+        (0,b"",good,b"0\n",b"dummy","marker_invalid"),
+        (126,b"",b"dummy",None,marker,"executable_launch"),
+        (1,b"",b"dummy",None,marker,"scanner_exit"),
+        (0,b"",good,None,marker,"count_missing"),
+        (0,b"dummy",good,b"0\n",marker,"output_shape"),
+        (0,b"",good+b"dummy\n",b"0\n",marker,"log_line_count"),
+        (0,b"",good.replace(b"scanned",b"dummy"),b"0\n",marker,"byte_grammar"),
+        (0,b"",good.replace(b"~12",b"~11"),b"0\n",marker,"byte_mismatch"),
+        (0,b"",good,b"dummy",marker,"count_grammar"),
+        (0,b"",good,b"100001\n",marker,"count_bound"),
+        (0,b"",b"\xff",b"0\n",marker,"log_encoding"),
+        (0,b"",good,b"1\n",marker,"result_mismatch")]
+    fp=fn=0
+    for rc,out,err,count,probe,want in cases:
+        status,n,reason=scan.receipt_outcome(rc,12,out,err,count,probe)
+        require(reason==want,"literal diagnostic")
+        accepted=status!="HOLD";expected=want=="complete"
+        fp+=accepted and not expected;fn+=expected and not accepted
+    require((fp,fn)==(0,0),"diagnostic FP/FN")
+    with tempfile.TemporaryDirectory() as folder:
+        root=Path(folder)
+        for reason in ("timeout","output_cap","cleanup"):
+            with patch.object(scan.os,"readlink",return_value="dummy"),patch.object(
+                    scan,"bounded_process",side_effect=scan.ScanFailure(reason)):
+                require(scan.scan_one(root/"dummy",12,root/"inert",root,root/"template",root)==("HOLD",0,reason),"process reason")
+        def run(*args):
+            (root/"probe.txt").write_bytes(marker)
+            (root/"count.txt").write_bytes(b"0\n")
+            return 0,b"",good
+        with patch.object(scan.os,"readlink",return_value="dummy"),patch.object(scan,"bounded_process",side_effect=run):
+            require(scan.scan_one(root/"dummy",12,root/"inert",root,root/"template",root)==("NO_MATCHES",0,"complete"),"mock marker positive")
+    src=(HERE/"scan.py").read_text(encoding="utf-8")
+    mutations=[('if marker==b"":','if False:',1),
+        ('if marker==b"entered\\n":','if False:',2),
+        ('if not measured:return "HOLD",0,"byte_grammar"','if not measured:return "HOLD",0,"process_failure"',9),
+        ('if rc in (126,127):','if False:',4)]
+    for old,new,case in mutations:
+        require(src.count(old)==1,"diagnostic mutant anchor")
+        ns={"__name__":"mutant","__file__":str(HERE/"scan.py")}
+        exec(compile(src.replace(old,new),"mutant","exec"),ns)
+        rc,out,err,count,probe,want=cases[case]
+        require(ns["receipt_outcome"](rc,12,out,err,count,probe)[2]!=want,"diagnostic mutant")
+    return {"diagnostic_controls":len(cases)+4,"diagnostic_mutants":4,"diagnostic_FP":fp,"diagnostic_FN":fn}
+
+
 def main():
     wf=(scan.ROOT/".github/workflows/secret-scan.yml").read_bytes().replace(b"\r\n",b"\n")
     source=(HERE/"scan.py").read_bytes().replace(b"\r\n",b"\n")
@@ -274,7 +329,7 @@ def main():
               source.replace(b'b"{{len .}}',b'b"{{.}}'),source.replace(b'--ignore-gitleaks-allow',b'--verbose')]
     require(all(hashlib.sha256(x).hexdigest()!=SCAN_SHA for x in controls),"scanner wiring mutation")
     print(json.dumps({"event":event_check(wf),"path":path_check(),"receipt":receipt_check(),
-                      **disposable_scope_check(),**group_cleanup_check(),
+                      **disposable_scope_check(),**group_cleanup_check(),**diagnostics_check(),
                       "wire_negatives":len(wires)+len(controls),"aggregation_controls":4,
                       "scanner_invocations":0,"scope":"synthetic only"},sort_keys=True))
 if __name__=="__main__":main()
