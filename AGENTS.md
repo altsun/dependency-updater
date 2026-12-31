@@ -41,3 +41,9 @@ Source: [Agent Ops reviewer registry](https://github.com/altsun/agent-ops/blob/1
   security result or grant release authority.
 
 Owner controls merge and deployment, including existing approved auto-CD.
+
+## Shared agent-created issue attribution
+
+When creating an issue, read and apply [the existing PR attribution section](.agents/rules/shared/git.md#agent-created-pull-request-attribution) as the prerequisite referenced by [the shared issue attribution rule](.agents/rules/shared/issue-attribution.md). Apply the prerequisite to the exact issue as directed by the new rule; this does not expand any PR behavior or existing write authority.
+
+Pinned source: [Agent Ops canonical issue attribution](https://github.com/altsun/agent-ops/blob/2415ba5ff57e52eb5e72416fa6374fae5c8cb8e7/catalog/rules/core/git.md#agent-created-issue-attribution). See the [local adoption check](verification/issue-attribution/README.md).
