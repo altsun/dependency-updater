@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { compare, bumpType, parseRange, applyRange } from '../js/semver.js';
 import { detectManifests, parseManifest, applyUpdates } from '../js/manifests.js';
+import { npmLatestUrl } from '../js/registry.js';
 
 // --- semver ---------------------------------------------------------------
 assert.equal(compare('1.2.3', '1.2.4'), -1);
@@ -47,6 +48,35 @@ assert.equal(parseRange('git+https://x/y.git'), null);
 assert.equal(parseRange('>=1.0.0 <2.0.0'), null);
 assert.equal(parseRange('1.x'), null);
 assert.equal(applyRange('~1.2.3', '1.9.0'), '~1.9.0');
+
+// --- registry URLs --------------------------------------------------------
+// Known answers per RFC 3986 percent-encoding; the scoped forms were also
+// confirmed against the live npm registry metadata endpoint.
+assert.equal(npmLatestUrl('lodash'), 'https://registry.npmjs.org/lodash/latest');
+assert.equal(
+  npmLatestUrl('@types/node'),
+  'https://registry.npmjs.org/%40types%2Fnode/latest',
+  'the scope slash is encoded'
+);
+assert.equal(
+  npmLatestUrl('scope/with/second/slash'),
+  'https://registry.npmjs.org/scope%2Fwith%2Fsecond%2Fslash/latest',
+  'every slash is encoded, not just the first'
+);
+assert.equal(
+  npmLatestUrl('pkg?x=1#y'),
+  'https://registry.npmjs.org/pkg%3Fx%3D1%23y/latest',
+  'query and fragment metacharacters are encoded'
+);
+for (const name of ['@types/node', '../lodash', 'a/b/c?x=1#y']) {
+  const url = new URL(npmLatestUrl(name));
+  assert.equal(url.origin, 'https://registry.npmjs.org');
+  assert.equal(url.search, '');
+  assert.equal(url.hash, '');
+  const segment = url.pathname.slice(1, -'/latest'.length);
+  assert.ok(segment.length > 0, 'package name is not empty');
+  assert.ok(!segment.includes('/'), 'package name stays in a single path segment');
+}
 
 // --- manifest detection ---------------------------------------------------
 const tree = [
