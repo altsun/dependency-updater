@@ -1,0 +1,62 @@
+{
+  "base": "9ce20594959f20af929b9d8e1d837dc500035428",
+  "central_pin": "e78d4afa5bad00c66084618d3064b1e4378ebb45",
+  "template_blob": "95f7682375d4ad239c5f871029b8f40cceb1d923",
+  "workflow_blob": "e6d31d3d4986321f4719d70ab68784674ed02482",
+  "sha256": {
+    ".github/workflows/contributors-reader-pilot.yml": "aad95dee8df0d8ab031872371dfacdcb8f1bb65ab9d07931139d131538cda8d4",
+    ".github/verification/contributors-reader-pilot/central-template.yml.example": "785e2a66f49ff03614abfeab18a2642862be27efff9b7fb5d4bca249cb7033d2",
+    ".github/verification/contributors-reader-pilot/check.py": "f94f824ffa40b5ae6a05ade9504ba354daf7c0461e6b8c94da924d4bb0b3f265"
+  },
+  "native": {
+    "python": "3.12.0",
+    "pyyaml": "6.0.4",
+    "normal_optimized_exit": [
+      0,
+      0
+    ],
+    "node": "26.13.0",
+    "smoke_exit": 0,
+    "pages_policy_exit": 0
+  },
+  "wsl": {
+    "python": "3.10.12",
+    "pyyaml": "5.4.1",
+    "normal_optimized_exit": [
+      0,
+      0
+    ],
+    "node": "NOT_AVAILABLE"
+  },
+  "proof": {
+    "worlds": 512,
+    "admitted": 1,
+    "FP": 0,
+    "FN": 0,
+    "workflow_mutants_killed": 25,
+    "byte_negatives": 3,
+    "scope_negatives": 4,
+    "prior_blobs_unchanged": 27,
+    "survivors": 0
+  },
+  "historical_onboarding": {
+    "clean_exact_base_exit": [
+      1,
+      1
+    ],
+    "candidate_exit": [
+      1,
+      1
+    ],
+    "reason": "unexpected-path",
+    "assessment": "Historical scope only; unchanged, not PASS"
+  },
+  "actual_provider_calls": 0,
+  "actual_credentials": false,
+  "hosted_ci": "NOT_RUN",
+  "actual_reader_installation": "NOT_RUN",
+  "actual_dispatch": "NOT_RUN",
+  "actual_writer": false,
+  "actual_schedule": false,
+  "existing_pages_auto_cd": "Separate approval required for merge"
+}
