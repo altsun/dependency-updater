@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "repository": "altsun/dependency-updater",
+  "required_jobs": [
+    {"workflow_path": ".github/workflows/pages.yml", "name": "verify"}
+  ],
+  "test_commands": [
+    "node test/smoke.mjs",
+    "node .github/verification/pages-policy.mjs"
+  ],
+  "coverage": null,
+  "notes": "The verify job is required; the deploy job retains its existing push/workflow_dispatch and main-ref guard. Verification is not deployment eligibility."
+}
