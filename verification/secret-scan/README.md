@@ -183,3 +183,101 @@ and output-cap controls terminate owned synthetic groups (Windows Linux-only
 cases not applicable). No actual scanner invocation, raw logs or data.
 Future exact owner-approved hosted main run may identify a fixed category;
 not automatic authority to relax admission or scan other sources.
+
+## Merge-gate inventory drift repair (issue #23, L3)
+
+Exact reviewed base: 110f8ab184c76deff5a42b4b16d6398360c7009b,
+tree 0f4d87673facfbd30f2550b497eace556b0019f0. Its tracked metadata has
+49 regular files. The old 26-source/20-exclusion inventory rejects the three
+remaining paths in the metadata-only preview (reproduced without blob reads
+by the scan wrapper, no scanner invocation). The reported hosted failure
+53165803609 was therefore an inventory HOLD, not a detected secret.
+
+Enroll only these three reviewed, ordinary source/config paths in SOURCE:
+- .github/merge-gate/check.py
+- .github/merge-gate/profile.v1.json
+- .github/workflows/merge-gate-trigger.yml
+
+The candidate has 29 scoped source paths and the same 20 exact exclusions.
+Classification is case-sensitive, with the existing casefold duplicate and
+sensitive-name guards unchanged. No wildcard or extension admission, no
+additional excluded source, no new scanner flag, no broader workflow trigger,
+no change to paths-ignore, event identity, pinned binary, diagnostic or
+publication policy. .github/merge-gate/NATIVE-ENFORCEMENT.md is NOT in the
+reviewed base and remains HOLD until explicitly enrolled in a later scope
+review. Existing Pages behavior is unchanged; owner controls publication.
+
+### Formal verification
+
+Specification for the changed per-row classification partition (the internal
+inventory parser, not final complete-tree admission): given one known safe
+source and one known excluded row, the three exact new identities may each
+be absent or a well-formed positive-size regular blob within the existing
+bounds. The exact admitted path set is the known source plus all present
+valid new identities, with the exclusion count unchanged. A zero-size,
+over-limit, symlink or wrong-case identity, or unreviewed extra doc/source/
+workflow/sensitive path yields HOLD; no extra case is silently admitted.
+The existing inventory's malformed row, collision, sensitive guard, total
+size and mode constraints and scanner receipt contract are unchanged.
+
+The independent oracle uses the three literal issue-approved names (not the
+implementation's SOURCE) and Cartesian product of six row states per identity
+with five extra-path states, comparing acceptance, exact output path set and
+excluded count. Assumptions: valid synthetic ASCII tree-row grammar for
+non-hazard cases, fixed size 12 and dummy object IDs, known positive source and
+excluded row; only the changed scope partition is modeled, not arbitrary Git
+objects or every possible unsafe filename. Non-vacuity: eight reachable
+admitted worlds (all eight presence subsets) and 1,072 rejected worlds.
+Implementation check: 1,080 worlds, FP/FN/wrong-scope 0/0/0. Each of eight
+actual source mutants disagrees with the oracle: three omitting one enrollment,
+three misclassifying one source as excluded, one broadly admitting the
+merge-gate directory and one broadly admitting the merge-gate workflow
+prefix. Existing independent event/receipt, path/hazard, diagnostics, actual
+disposable Git and inert Linux owned-process cases are reused, not duplicated.
+The actual complete-tree admission is stricter than the internal parser:
+every reviewed SOURCE and EXCLUDED identity must be present exactly once.
+The parser has already rejected unexpected and case-colliding names;
+the source-set equality and excluded-count equality then establish the
+reverse inclusion for both disjoint categories. The real checkout metadata
+census uses git rev-parse and ls-tree only, asserts 29/20 and all three
+source identities; it intentionally requires a new explicit inventory
+review for additions AND removals.
+
+An independent omission oracle enumerates the known-answer complete 49-row
+actual checkout metadata, every single-row omission, and every double-row
+omission (1 + 49 + 1,176 = 1,226 worlds; exactly one admitted). Completeness
+does not depend on which category an omitted path was in. FP/FN 0/0;
+omitting the real source completeness guard admits 435 omission worlds,
+omitting the exclusion completeness guard admits 210. Actual disposable Git
+positive and HOLD witnesses now include missing expected source and missing
+expected exclusion, both before any blob read. This is finite enumeration
+of omission sets of size at most two plus a set-equality invariant, not
+a universal proof of Git, filesystem or scanner behavior.
+
+Replay:
+
+    python -I -B verification/secret-scan/check.py
+    python -I -B -O verification/secret-scan/check.py
+    node test/smoke.mjs
+    node .github/verification/pages-policy.mjs
+
+Native Windows CPython 3.12.0 normal and optimized verifier: exit 0/0.
+Native Linux Ubuntu 22.04 WSL CPython 3.10.12: exit 0/0, including two
+owned inert descendant cleanup controls per mode. The pre-existing event
+and receipt models retain 4,096 and 128 worlds respectively, FP/FN 0/0.
+Windows node smoke and Pages policy fixtures both exit 0 (100 event/ref/
+outcome states, two reachable deployment cases, eight negative controls).
+The historical onboarding receipt, not a general current-tree checker, still
+returns HOLD: unexpected-path on the unchanged current-base Git index in
+normal and optimized modes; it pins a much older exact tree and cannot be
+claimed as current admission evidence. No change to that historical receipt.
+
+Normalized wrapper SHA256 72695c770f737291a4d06dc8f4c7790f8e3e206192312adb4d4bfb260608efac.
+Workflow SHA256 unchanged bbc8585492608cfbcbaf9a6b1580ab6a7afbb31115551dfdbff5b155ca8582bc.
+Scope is metadata and synthetic proofs only. Actual Gitleaks binary,
+archive acquisition, real source staging, live network namespace scanner,
+hosted workflows, independent review and post-merge report remain NOT RUN.
+No production data, credentials, raw findings, remote mutations, or deployment.
+An advisory preview PASS is not evidence that the actual scanner completed or
+that the repository has no secrets. A live report still requires separate
+owner-approved execution and must retain HOLD on unavailable evidence.
