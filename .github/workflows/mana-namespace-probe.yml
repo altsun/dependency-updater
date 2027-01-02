@@ -1,0 +1,82 @@
+name: One inert namespace probe
+on:
+  push:
+    branches: [mana/du23-namespace-probe-20270102]
+permissions: {}
+concurrency:
+  group: du23-namespace-probe-20270102
+  cancel-in-progress: false
+jobs:
+  probe:
+    if: >-
+      github.repository == 'altsun/dependency-updater' &&
+      github.repository_id == 1385635242 &&
+      github.repository_owner_id == 23631165 &&
+      github.actor == 'altsun' &&
+      github.triggering_actor == 'altsun' &&
+      github.ref == 'refs/heads/mana/du23-namespace-probe-20270102' &&
+      github.event.created == true &&
+      github.event.forced == false &&
+      github.event.deleted == false &&
+      github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: One inert namespace observation without checkout
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -z "${RUNNER_DEBUG:-}${ACTIONS_STEP_DEBUG:-}${ACTIONS_RUNNER_DEBUG:-}"
+          python3 -I -B - <<'PY'
+          import json, os, subprocess, tempfile
+          from pathlib import Path
+          def classify(rc, m):
+              if rc == 0 and m == b"entered\npassed\n":
+                  return "PASS"
+              if m == b"":
+                  return "HOLD_NAMESPACE_LAUNCH"
+              if m == b"entered\n":
+                  return "HOLD_NETWORK_GUARD"
+              return "HOLD_INCONSISTENT"
+
+          # Independent finite known-answer table: rows correspond to markers;
+          # columns correspond to rc 0, 1, 126, -9. Exactly one PASS.
+          for marker_value, expected in (
+              (b"", ["HOLD_NAMESPACE_LAUNCH"] * 4),
+              (b"entered\n", ["HOLD_NETWORK_GUARD"] * 4),
+              (b"entered\npassed\n", ["PASS"] + ["HOLD_INCONSISTENT"] * 3),
+              (b"invalid", ["HOLD_INCONSISTENT"] * 4),
+              (b"entered\npassed\nextra", ["HOLD_INCONSISTENT"] * 4),
+          ):
+              actual = [classify(rc, marker_value) for rc in (0, 1, 126, -9)]
+              if actual != expected:
+                  raise SystemExit("HOLD_SYNTHETIC_RECEIPT")
+          with tempfile.TemporaryDirectory(prefix="du23-inert-") as t:
+              marker = Path(t)/"probe.txt"
+              env = {"PATH":"/usr/bin:/bin", "HOME":t, "TMPDIR":t,
+                     "LANG":"C", "LC_ALL":"C", "HOST_NET_NS":os.readlink("/proc/self/ns/net")}
+              guard = 'printf "entered\\n" > "$1" && test "$(readlink /proc/self/ns/net)" != "$HOST_NET_NS" && test "$(awk -F: \'NR>2{gsub(/[[:space:]]/,"",$1); print $1}\' /proc/net/dev)" = lo && printf "passed\\n" >> "$1" && shift && exec "$@"'
+              args = ["unshare","--user","--map-root-user","--net","--fork","--kill-child=SIGKILL",
+                      "/bin/sh","-c",guard,"net-guard",str(marker),"/bin/true"]
+              try:
+                  cp = subprocess.run(args, env=env, cwd=t, stdout=subprocess.DEVNULL,
+                                      stderr=subprocess.PIPE, timeout=8)
+                  if marker.is_symlink() or (marker.exists() and not marker.is_file()):
+                      m = b"invalid"
+                  elif marker.is_file():
+                      with marker.open("rb") as fd:
+                          m = fd.read(17)
+                  else:
+                      m = b""
+                  verdict = classify(cp.returncode, m)
+                  errno = ("EPERM_REPORTED" if len(cp.stderr)<=1024 and b"Operation not permitted" in cp.stderr
+                           else "NOT_ATTESTED")
+                  print(json.dumps({"status":verdict,"rc":cp.returncode,"diagnostic":errno}))
+              except subprocess.TimeoutExpired:
+                  verdict = "HOLD_TIMEOUT"
+                  print(json.dumps({"status":verdict}))
+              except OSError:
+                  verdict = "HOLD_LAUNCH_ERROR"
+                  print(json.dumps({"status":verdict}))
+              raise SystemExit(0 if verdict=="PASS" else 2)
+          PY
