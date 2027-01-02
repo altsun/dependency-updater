@@ -47,3 +47,22 @@ Owner controls merge and deployment, including existing approved auto-CD.
 When creating an issue, read and apply [the existing PR attribution section](.agents/rules/shared/git.md#agent-created-pull-request-attribution) as the prerequisite referenced by [the shared issue attribution rule](.agents/rules/shared/issue-attribution.md). Apply the prerequisite to the exact issue as directed by the new rule; this does not expand any PR behavior or existing write authority.
 
 Pinned source: [Agent Ops canonical issue attribution](https://github.com/altsun/agent-ops/blob/2415ba5ff57e52eb5e72416fa6374fae5c8cb8e7/catalog/rules/core/git.md#agent-created-issue-attribution). See the [local adoption check](verification/issue-attribution/README.md).
+
+## Shared merge-commit and post-merge governance (Phase 1)
+
+Read and follow [the shared merge and cleanup governance sections](.agents/rules/shared/merge-cleanup-governance.md).
+This adoption is limited to merge-commit governance and read-only cleanup
+preview. Preserve all real refs and worktrees; **no operational cleanup,
+automatic branch deletion, cleanup task, executor or hook installation**.
+Phase 2 remains HOLD under Agent Ops #309; overall #288 remains open.
+Repository merge settings and protected-branch rules require separate
+authorized, verified changes; this file does not make or authorize them.
+All existing attribution, verification and independent review rules remain in effect.
+The new pinned sections supersede only merge-commit and post-merge cleanup
+guidance in the historical full git snapshot. Retain that snapshot and all
+other existing rules byte-for-byte; the older cleanup eligibility is not
+operational authority in Phase 1.
+
+Pinned canonical sections: [Merge commits](https://github.com/altsun/agent-ops/blob/320b1385ca3cde6140c07b17b60bebab3d491efb/catalog/rules/core/git.md#merge-commits-required)
+and [Post-merge cleanup](https://github.com/altsun/agent-ops/blob/320b1385ca3cde6140c07b17b60bebab3d491efb/catalog/rules/core/git.md#post-merge-cleanup).
+See the [offline adoption evidence](verification/shared-rule-merge-cleanup-adoption/README.md).
