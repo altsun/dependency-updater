@@ -281,3 +281,58 @@ No production data, credentials, raw findings, remote mutations, or deployment.
 An advisory preview PASS is not evidence that the actual scanner completed or
 that the repository has no secrets. A live report still requires separate
 owner-approved execution and must retain HOLD on unavailable evidence.
+
+
+## Phase 1 governance enrollment (Agent Ops #288)
+
+Exact base 47a2ebe0b25b84e7a590abaa7e22ce7a8e07fc33, 29 source / 20 exclusions. The four new public
+governance/proof files are all SOURCE, not exclusions:
+- .agents/rules/shared/merge-cleanup-governance.md
+- verification/shared-rule-merge-cleanup-adoption/README.md
+- verification/shared-rule-merge-cleanup-adoption/canonical-git.md
+- verification/shared-rule-merge-cleanup-adoption/check.py
+
+No new excluded paths, no wildcard/extension admission, no new workflow
+trigger or mode, no scanner binary/flags/guard/diagnostic/limits change.
+Removing exactly these four literal rows reconstructs prior normalized
+wrapper SHA256 `72695c770f737291a4d06dc8f4c7790f8e3e206192312adb4d4bfb260608efac`.
+New wrapper SHA256 `4603fb4b2cf1641016234ab156ca7f48d2481f0571443194b6ea9f39d7ee257a`; old workflow SHA unchanged
+`bbc8585492608cfbaf9a6b1580ab6a7afbb31115551dfdbff5b155ca8582bc`.
+The expected complete tracked metadata is exactly 53 rows, 33 SOURCE/20
+EXCLUDED; the prior complete 49-row receipt remains historical, not current
+admission. Existing issue #23 three-path 1,080-world and eight mutants
+retained. New independent literal four-path oracle models six row states
+(absent/regular/empty/oversize/symlink/wrong-case) and five extra-path states:
+6^4 * 5 = 6,480 worlds, 16 known-admit presence subsets and remaining HOLD;
+outputs must match the independent exact source identity set, exclusion
+count and verdict, not just exit status. Ten actual source mutants (four
+omissions, four misclassifications as excluded, two broad-prefix admissions)
+must disagree with the oracle. Complete-tree omission oracle now uses all
+53 actual metadata entries (1,432 worlds: none, each single and each double
+omission), exactly one admitted. Both source/exclusion completeness mutants
+remain negative witnesses. Existing event, receipt, diagnostic, sensitive
+path, collision, owned synthetic process and wire controls unchanged.
+These are bounded synthetic metadata/receipt checks only, never actual
+scan or content inspection. Existing advisory run 53236529087 on current
+main failed; this enrollment cannot establish isolation, scanner completion
+or global security. No acquisition or real scanner run authorized.
+
+### Actual offline receipt
+
+Exact pre-receipt tree 8d37c4250f23ca5a96aafaabed744dce7e4e9dde with
+the synthetic local detached candidate commit above (documented in
+verification/shared-rule-merge-cleanup-adoption/README.md), no publication
+commit and no actual scanner. Windows and WSL (unshare -Urn) normal/-O all
+four exit 0: actual metadata 33 source / 20 excluded; phase1 oracle 6,480
+worlds / 16 admitted / FP-FN-wrong-scope 0-0-0 / 10 source mutants;
+complete tree omissions 1,432 worlds / 1 admitted / FP-FN 0-0, omission
+mutants admit 561/210 bad worlds. Issue #23 1,080/8 with FP-FN-wrong-scope
+0-0-0 and eight mutants; event 4,096/2, receipt 128/2, zero FP/FN;
+19 diagnostic controls / four reason mutants, 33 path hazards, seven wire
+negatives, one synthetic Git positive / four HOLD witnesses, zero source
+blob reads and zero scanner invocations. Two owned inert process-group
+cases terminated in each WSL mode; Linux-only cases not applicable on
+Windows. Windows offline Node smoke and Pages policy checks pass. These
+are local bounded fixture results; final factual docs update not code.
+The existing advisory report remains HOLD for actual scanner/isolation;
+no exemption, actual scan, acquisition or scope outside the four paths.

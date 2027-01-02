@@ -24,6 +24,7 @@ MAX_TOTAL=4*1024*1024
 MAX_LOG=8192
 MAX_FINDINGS=100000
 SOURCE=frozenset({
+    ".agents/rules/shared/merge-cleanup-governance.md",
     ".github/merge-gate/check.py",
     ".github/merge-gate/profile.v1.json",
     ".github/verification/contributors-reader-pilot/central-template.yml.example",
@@ -52,6 +53,9 @@ SOURCE=frozenset({
     "verification/secret-scan/event.py",
     "verification/secret-scan/scan.py",
     "verification/shared-rule-contributor-hold-adoption/check.py",
+    "verification/shared-rule-merge-cleanup-adoption/README.md",
+    "verification/shared-rule-merge-cleanup-adoption/canonical-git.md",
+    "verification/shared-rule-merge-cleanup-adoption/check.py",
     "verification/shared-rule-review-comment-adoption/check.py",
 })
 EXCLUDED=frozenset({
