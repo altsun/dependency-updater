@@ -1,0 +1,125 @@
+name: One inert Ubuntu 26.04 namespace probe
+on:
+  push:
+    branches: [mana/du-namespace-2604-probe-20270102]
+permissions: {}
+concurrency:
+  group: du-namespace-2604-probe-20270102
+  cancel-in-progress: false
+jobs:
+  probe:
+    if: >-
+      github.event_name == 'push' &&
+      github.repository == 'altsun/dependency-updater' &&
+      github.repository_id == 1385635242 &&
+      github.repository_owner_id == 23631165 &&
+      github.actor_id == 23631165 &&
+      github.actor == 'altsun' &&
+      github.triggering_actor == 'altsun' &&
+      github.ref == 'refs/heads/mana/du-namespace-2604-probe-20270102' &&
+      github.event.before == '0000000000000000000000000000000000000000' &&
+      github.event.created == true &&
+      github.event.forced == false &&
+      github.event.deleted == false &&
+      github.run_attempt == 1
+    runs-on: ubuntu-26.04
+    timeout-minutes: 2
+    steps:
+      - name: One inert namespace observation without checkout
+        shell: bash
+        run: |
+          set -euo pipefail
+          if test -n "${RUNNER_DEBUG:-}${ACTIONS_STEP_DEBUG:-}${ACTIONS_RUNNER_DEBUG:-}"; then
+            printf '%s\n' '{"status":"HOLD_DEBUG","marker_observed":false,"entered":false,"passed":false}'
+            exit 2
+          fi
+          if ! command -v python3 >/dev/null 2>&1; then
+            printf '%s\n' '{"status":"HOLD_PREFLIGHT","marker_observed":false,"entered":false,"passed":false}'
+            exit 2
+          fi
+          python3 -I -B - <<'PY'
+          import hashlib
+          import json
+          import os
+          import platform
+          import subprocess
+          import sys
+          import tempfile
+          from pathlib import Path
+
+          GUARD = 'printf "entered\\n" > "$1" && test "$(readlink /proc/self/ns/net)" != "$HOST_NET_NS" && test "$(awk -F: \'NR>2{gsub(/[[:space:]]/,"",$1); print $1}\' /proc/net/dev)" = lo && printf "passed\\n" >> "$1" && shift && exec "$@"'
+          PREFIX = ["unshare", "--user", "--map-root-user", "--net", "--fork", "--kill-child=SIGKILL"]
+          EXPECTED_DIGEST = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+
+
+          def receipt(rc, marker, failure=None):
+              observed = type(marker) is bytes
+              entered = observed and marker in (b"entered\n", b"entered\npassed\n")
+              passed = observed and marker == b"entered\npassed\n"
+              if failure is not None:
+                  status = failure
+              elif type(rc) is not int or not observed:
+                  status = "HOLD_INCONSISTENT"
+              elif rc == 0 and passed:
+                  status = "PASS"
+              elif marker == b"":
+                  status = "HOLD_NAMESPACE_LAUNCH"
+              elif entered and not passed:
+                  status = "HOLD_NETWORK_GUARD"
+              else:
+                  status = "HOLD_INCONSISTENT"
+              return {"status": status, "marker_observed": observed,
+                      "entered": entered, "passed": passed}
+
+
+          def preflight(tmp):
+              if (sys.implementation.name != "cpython" or sys.version_info[:3] != (3, 14, 4)
+                      or sys.platform != "linux" or platform.machine() != "x86_64"
+                      or platform.freedesktop_os_release().get("VERSION_ID") != "26.04"
+                      or platform.freedesktop_os_release().get("ID") != "ubuntu"):
+                  return False
+              marker = Path(tmp) / "digest.txt"
+              marker.write_bytes(b"abc")
+              with marker.open("rb") as fd:
+                  return hashlib.file_digest(fd, "sha256").hexdigest() == EXPECTED_DIGEST
+
+
+          def read_marker(marker):
+              if marker.is_symlink() or (marker.exists() and not marker.is_file()):
+                  return None
+              if not marker.is_file():
+                  return b""
+              with marker.open("rb") as fd:
+                  return fd.read(17)
+
+
+          def observe(tmp, launch, ready, read_ns):
+              try:
+                  if not ready(tmp):
+                      return receipt(None, None, "HOLD_PREFLIGHT")
+                  marker = Path(tmp) / "probe.txt"
+                  args = PREFIX + ["/bin/sh", "-c", GUARD, "net-guard", str(marker), "/bin/true"]
+                  env = {"PATH": "/usr/bin:/bin", "HOME": tmp, "TMPDIR": tmp,
+                         "LANG": "C", "LC_ALL": "C", "HOST_NET_NS": read_ns("/proc/self/ns/net")}
+                  result = launch(args, cwd=tmp, env=env, stdout=subprocess.DEVNULL,
+                                  stderr=subprocess.DEVNULL, timeout=8, check=False)
+                  return receipt(result.returncode, read_marker(marker))
+              except subprocess.TimeoutExpired:
+                  return receipt(None, None, "HOLD_TIMEOUT")
+              except (OSError, ValueError, AttributeError):
+                  return receipt(None, None, "HOLD_PRECONDITION_OR_LAUNCH")
+
+
+          def main():
+              try:
+                  with tempfile.TemporaryDirectory(prefix="du-2604-inert-") as tmp:
+                      result = observe(tmp, subprocess.run, preflight, os.readlink)
+              except OSError:
+                  result = receipt(None, None, "HOLD_TEMP")
+              print(json.dumps(result, sort_keys=True))
+              return 0 if result["status"] == "PASS" else 2
+
+
+          if __name__ == "__main__":
+              sys.exit(main())
+          PY
