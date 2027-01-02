@@ -13,7 +13,7 @@ import event
 import scan
 A,B,C="a"*40,"b"*40,"c"*40
 WF_SHA="bbc8585492608cfbcbaf9a6b1580ab6a7afbb31115551dfdbff5b155ca8582bc"
-SCAN_SHA="be2cc0141cc4951e94c0164a30f23bbad23727448a22e94ca126e4a46977dcfb"
+SCAN_SHA="72695c770f737291a4d06dc8f4c7790f8e3e206192312adb4d4bfb260608efac"
 
 
 def require(ok,label):
@@ -110,6 +110,128 @@ def path_check():
         else:raise AssertionError("metadata omission/hazard")
     return len(positives),len(exclusions),len(negatives)+len(bad)
 
+
+def merge_gate_scope_check():
+    # Literal independent contract from issue #23's three explicitly reviewed
+    # tracked filenames, not from scan.SOURCE or extension-derived admission.
+    reviewed=(".github/merge-gate/check.py",
+              ".github/merge-gate/profile.v1.json",
+              ".github/workflows/merge-gate-trigger.yml")
+    states=("absent","regular","empty","oversize","symlink","wrong_case")
+    extras=("none","unknown_doc","unknown_source","unknown_workflow","sensitive")
+    extra_path={"unknown_doc":".github/merge-gate/NATIVE-ENFORCEMENT.md",
+                "unknown_source":".github/merge-gate/new.py",
+                "unknown_workflow":".github/workflows/merge-gate-extra.yml",
+                "sensitive":".github/merge-gate/.env"}
+    def row(path,size=12,mode="100644"):
+        return f"{mode} blob {'b'*40} {size}\t{path}\0".encode()
+    def worlds():
+        for kinds in itertools.product(states,repeat=3):
+            for extra in extras:
+                raw=row("index.html")+row("README.md",size=0)
+                paths={"index.html"}
+                for path,state in zip(reviewed,kinds):
+                    if state=="regular":
+                        raw+=row(path);paths.add(path)
+                    elif state=="empty":raw+=row(path,size=0)
+                    elif state=="oversize":raw+=row(path,size=100001)
+                    elif state=="symlink":raw+=row(path,mode="120000")
+                    elif state=="wrong_case":raw+=row(path.upper())
+                if extra!="none":raw+=row(extra_path[extra])
+                valid=extra=="none" and all(x in ("absent","regular") for x in kinds)
+                yield raw,valid,paths,kinds,extra
+    def compare(inventory):
+        total=admitted=fp=fn=wrong_scope=0
+        for raw,want,paths,kinds,extra in worlds():
+            total+=1
+            try:rows,excluded=inventory(raw)
+            except ValueError:
+                fn+=want
+                continue
+            admitted+=1
+            fp+=not want
+            if want and ({path for path,_,_ in rows}!=paths or len(rows)!=len(paths) or excluded!=1):
+                wrong_scope+=1
+        return total,admitted,fp,fn,wrong_scope
+    actual=compare(scan.inventory)
+    require(actual==(1080,8,0,0,0),"merge gate exact-path oracle")
+    # Reject the old omitted-path implementation and any change that would
+    # classify a newly admitted source/config row as merely excluded.
+    source=(HERE/"scan.py").read_text(encoding="utf-8")
+    mutants=[]
+    for path in reviewed:
+        anchor=f'    "{path}",\n'
+        require(source.count(anchor)==1,"unique scope mutation")
+        omitted=source.replace(anchor,"")
+        mutants.append(omitted)
+        mutants.append(omitted.replace("EXCLUDED=frozenset({\n",
+                                        "EXCLUDED=frozenset({\n"+anchor))
+    anchor="if path in SOURCE:return"
+    require(source.count(anchor)==1,"prefix mutation")
+    mutants.extend((
+        source.replace(anchor,'if path in SOURCE or path.startswith(".github/merge-gate/"):return'),
+        source.replace(anchor,'if path in SOURCE or path.startswith(".github/workflows/merge-gate"):return'),
+    ))
+    results=[]
+    for mutant in mutants:
+        ns={"__name__":"scope_mutant","__file__":str(HERE/"scan.py")}
+        exec(compile(mutant,"scope_mutant","exec"),ns)
+        result=compare(ns["inventory"])
+        require(any(result[2:]),"mutant must disagree with exact scope oracle")
+        results.append(result[2:])
+    # Actual checkout metadata integration (no git show/staging), not merely
+    # invented rows. This regression must execute at the reviewed PR HEAD too.
+    head=scan.git("rev-parse","HEAD").decode().strip()
+    rows,excluded=scan.exact_source(head)
+    require((len(rows),excluded)==(29,20),"exact tracked metadata census")
+    require(set(reviewed)<={path for path,_,_ in rows},"actual new paths included")
+    return {"merge_gate_scope_worlds":actual[0],"merge_gate_scope_admitted":actual[1],
+            "merge_gate_scope_FP":actual[2],"merge_gate_scope_FN":actual[3],
+            "merge_gate_scope_wrong_scope":actual[4],
+            "merge_gate_scope_mutants":len(results),"merge_gate_scope_mutant_metrics":results,
+            "actual_metadata_scope":[len(rows),excluded]}
+
+
+def complete_scope_omission_check():
+    # Independent omission oracle: the actual tracked metadata census is
+    # the known-answer complete fixture. Any removed row means incomplete
+    # coverage irrespective of its implementation category.
+    head=scan.git("rev-parse","HEAD").decode().strip()
+    raw=scan.git("ls-tree","-rlz",head)
+    require(raw.endswith(b"\0"),"actual complete metadata fixture")
+    entries=raw[:-1].split(b"\0")
+    require(len(entries)==49 and len(set(entries))==49,"unique actual metadata rows")
+    def worlds():
+        for n in range(3):
+            for omitted in itertools.combinations(range(49),n):
+                yield b"\0".join(row for i,row in enumerate(entries) if i not in omitted)+b"\0",not omitted
+    def compare(fn):
+        total=admitted=fp=fn_count=0
+        for candidate,want in worlds():
+            total+=1
+            try:rows,excluded=fn(candidate)
+            except ValueError:
+                fn_count+=want
+                continue
+            admitted+=1;fp+=not want
+            if want:require((len(rows),excluded)==(29,20),"actual complete metadata census")
+        return total,admitted,fp,fn_count
+    actual=compare(scan.complete_inventory)
+    require(actual==(1226,1,0,0),"complete inventory omission oracle")
+    src=(HERE/"scan.py").read_text(encoding="utf-8")
+    metrics=[]
+    for guard in ('require({r[0] for r in rows}==SOURCE)','require(excluded==len(EXCLUDED))'):
+        require(src.count(guard)==1,"complete inventory mutation anchor")
+        ns={"__name__":"complete_mutant","__file__":str(HERE/"scan.py")}
+        exec(compile(src.replace(guard,"require(True)"),"complete_mutant","exec"),ns)
+        result=compare(ns["complete_inventory"])
+        require(result[2]>0 and result[3]==0,"omission mutant must admit incomplete inventory")
+        metrics.append(result[2])
+    return {"complete_scope_worlds":actual[0],"complete_scope_admitted":actual[1],
+            "complete_scope_FP":actual[2],"complete_scope_FN":actual[3],
+            "complete_scope_omission_mutants":len(metrics),"complete_scope_mutant_FP":metrics}
+
+
 def disposable_scope_check():
     import subprocess
     import tempfile
@@ -137,9 +259,18 @@ def disposable_scope_check():
             calls.append(args[0])
             require(args[0]!="show","blob read before scope admission")
             return original(*args)
-        with patch.object(scan,"ROOT",repo),patch.object(scan,"git",side_effect=tracked):
+        with patch.object(scan,"ROOT",repo),patch.object(scan,"git",side_effect=tracked),patch.object(
+                scan,"SOURCE",frozenset({"js/app.js"})),patch.object(scan,"EXCLUDED",frozenset()):
             rows,excluded=scan.exact_source(positive)
             require(len(rows)==1 and rows[0][0]=="js/app.js" and excluded==0,"actual known tree")
+            with patch.object(scan,"SOURCE",frozenset({"js/app.js","verification/secret-scan/scan.py"})):
+                try:scan.exact_source(positive)
+                except ValueError:pass
+                else:raise AssertionError("actual missing expected source")
+            with patch.object(scan,"EXCLUDED",frozenset({"README.md"})):
+                try:scan.exact_source(positive)
+                except ValueError:pass
+                else:raise AssertionError("actual missing expected exclusion")
             bad,raw=commit("verification/new-safe.py",positive)
             try:scan.exact_source(bad)
             except ValueError:pass
@@ -170,7 +301,7 @@ def disposable_scope_check():
         ns["SOURCE"]=ns["SOURCE"]|{"verification/.env.py"}
         rows,_=ns["inventory"](sensitive_tree)
         require(any(p=="verification/.env.py" for p,_,_ in rows),"sensitive omission")
-    return {"synthetic_git_positive":1,"synthetic_git_hold":2,"scope_source_mutants":2,"source_blob_reads":0}
+    return {"synthetic_git_positive":1,"synthetic_git_hold":4,"scope_source_mutants":2,"source_blob_reads":0}
 
 
 def group_cleanup_check():
@@ -329,7 +460,7 @@ def main():
               source.replace(b'b"{{len .}}',b'b"{{.}}'),source.replace(b'--ignore-gitleaks-allow',b'--verbose')]
     require(all(hashlib.sha256(x).hexdigest()!=SCAN_SHA for x in controls),"scanner wiring mutation")
     print(json.dumps({"event":event_check(wf),"path":path_check(),"receipt":receipt_check(),
-                      **disposable_scope_check(),**group_cleanup_check(),**diagnostics_check(),
+                      **merge_gate_scope_check(),**complete_scope_omission_check(),**disposable_scope_check(),**group_cleanup_check(),**diagnostics_check(),
                       "wire_negatives":len(wires)+len(controls),"aggregation_controls":4,
                       "scanner_invocations":0,"scope":"synthetic only"},sort_keys=True))
 if __name__=="__main__":main()

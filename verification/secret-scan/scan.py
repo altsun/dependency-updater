@@ -24,6 +24,8 @@ MAX_TOTAL=4*1024*1024
 MAX_LOG=8192
 MAX_FINDINGS=100000
 SOURCE=frozenset({
+    ".github/merge-gate/check.py",
+    ".github/merge-gate/profile.v1.json",
     ".github/verification/contributors-reader-pilot/central-template.yml.example",
     ".github/verification/contributors-reader-pilot/check.py",
     ".github/verification/contributors-reader-v2/check.py",
@@ -31,6 +33,7 @@ SOURCE=frozenset({
     ".github/verification/pages-policy.mjs",
     ".github/verification/shared-rule-onboarding.py",
     ".github/workflows/contributors-reader-pilot.yml",
+    ".github/workflows/merge-gate-trigger.yml",
     ".github/workflows/pages.yml",
     ".github/workflows/secret-scan.yml",
     "css/style.css",
@@ -122,6 +125,16 @@ def inventory(raw):
     require(0<len(rows)<=MAX_FILES and sum(r[2] for r in rows)<=MAX_TOTAL)
     return rows,excluded
 
+def complete_inventory(raw):
+    # inventory rejects every unexpected or colliding row. The reverse
+    # direction is also mandatory: every reviewed source and exclusion
+    # must be present, including zero-length excluded sentinel files.
+    rows,excluded=inventory(raw)
+    require({r[0] for r in rows}==SOURCE)
+    require(excluded==len(EXCLUDED))
+    return rows,excluded
+
+
 def classify_diagnostic(rc,expected,stdout,stderr,count):
     # Fixed reasons only; classification is no weaker than the prior contract.
     if type(rc) is not int or type(expected) is not int or not 0<expected<=MAX_FILE:
@@ -176,7 +189,7 @@ def scoped_summary(total,excluded,rows):
 
 def exact_source(head):
     require(event.valid_sha(head) and git("rev-parse","HEAD").decode().strip()==head)
-    return inventory(git("ls-tree","-rlz",head))
+    return complete_inventory(git("ls-tree","-rlz",head))
 
 def stage(head,rows,dest):
     for path,blob,size in rows:
